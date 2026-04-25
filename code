@@ -1,1 +1,1729 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📚 德语/英语 AI 阅读器</title>
 
+    <!-- PDF.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js">
+    </script>
+    <!-- JSZip CDN (用于EPUB解析) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js">
+    </script>
+
+    <style>
+        :root {
+            --bg: #f5f1eb;
+            --sidebar-bg: #faf8f5;
+            --text: #2c2416;
+            --text-secondary: #5c5347;
+            --accent: #8b5e3c;
+            --accent-light: #d4b896;
+            --accent-hover: #6b3f22;
+            --border: #e0d5c7;
+            --card-bg: #ffffff;
+            --card-shadow: 0 2px 16px rgba(0, 0, 0, 0.06);
+            --highlight-bg: #fff3cd;
+            --highlight-border: #e8c547;
+            --popup-bg: #ffffff;
+            --popup-shadow: 0 8px 32px rgba(0, 0, 0, 0.14);
+            --btn-text: #ffffff;
+            --danger: #c0392b;
+            --danger-hover: #a93226;
+            --success: #27ae60;
+            --font-serif: 'Georgia', 'Noto Serif', 'Times New Roman', 'STSong', serif;
+            --font-sans: 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', 'Monaco', monospace;
+            --reading-width: 65%;
+            --panel-width: 35%;
+            --topbar-height: 52px;
+            --transition-fast: 0.18s ease;
+            --transition-smooth: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            --radius-sm: 6px;
+            --radius: 10px;
+            --radius-lg: 14px;
+        }
+
+        /* 夜间模式 */
+        .dark-mode {
+            --bg: #1a1a1a;
+            --sidebar-bg: #1e1e1e;
+            --text: #e0dcd5;
+            --text-secondary: #b0a99d;
+            --accent: #c9975a;
+            --accent-light: #5a4030;
+            --accent-hover: #d4a86a;
+            --border: #3a3530;
+            --card-bg: #252525;
+            --card-shadow: 0 2px 16px rgba(0, 0, 0, 0.3);
+            --highlight-bg: #3d3520;
+            --highlight-border: #8b7320;
+            --popup-bg: #2a2a2a;
+            --popup-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            background: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: background var(--transition-smooth), color var(--transition-smooth);
+            user-select: none;
+        }
+
+        /* ========== 顶部导航栏 ========== */
+        .topbar {
+            height: var(--topbar-height);
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            padding: 0 18px;
+            gap: 12px;
+            z-index: 100;
+            flex-shrink: 0;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+            transition: background var(--transition-smooth), border-color var(--transition-smooth);
+        }
+        .topbar .logo {
+            font-size: 1.3em;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+            white-space: nowrap;
+            color: var(--accent);
+            flex-shrink: 0;
+        }
+        .topbar .book-title {
+            flex: 1;
+            font-size: 0.92em;
+            color: var(--text-secondary);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            min-width: 0;
+            font-style: italic;
+        }
+        .topbar .book-title.empty::before {
+            content: '尚未上传书籍';
+            font-style: normal;
+            color: #b0a99d;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 15px;
+            border: 1px solid var(--border);
+            background: var(--card-bg);
+            color: var(--text);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            font-size: 0.88em;
+            font-family: var(--font-sans);
+            transition: all var(--transition-fast);
+            white-space: nowrap;
+            font-weight: 500;
+            letter-spacing: 0.01em;
+            outline: none;
+            position: relative;
+        }
+        .btn:hover {
+            background: var(--accent-light);
+            border-color: var(--accent);
+            color: var(--accent-hover);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+        .btn:active {
+            transform: scale(0.97);
+            transition: transform 0.08s ease;
+        }
+        .btn.accent {
+            background: var(--accent);
+            color: var(--btn-text);
+            border-color: var(--accent);
+            font-weight: 600;
+        }
+        .btn.accent:hover {
+            background: var(--accent-hover);
+            border-color: var(--accent-hover);
+            box-shadow: 0 4px 14px rgba(139, 94, 60, 0.3);
+        }
+        .btn.icon-only {
+            padding: 8px 10px;
+            font-size: 1.1em;
+            line-height: 1;
+        }
+        .btn .badge {
+            background: var(--danger);
+            color: #fff;
+            font-size: 0.7em;
+            padding: 2px 6px;
+            border-radius: 10px;
+            position: absolute;
+            top: -6px;
+            right: -8px;
+            font-weight: 700;
+            min-width: 18px;
+            text-align: center;
+            display: none;
+        }
+        .btn .badge.show {
+            display: block;
+        }
+        .topbar .spacer {
+            width: 1px;
+            height: 24px;
+            background: var(--border);
+            margin: 0 4px;
+            flex-shrink: 0;
+        }
+
+        /* ========== 主布局 ========== */
+        .main-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* ========== 左侧阅读区 ========== */
+        .reading-panel {
+            width: var(--reading-width);
+            flex-shrink: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 28px 32px 60px 32px;
+            background: var(--bg);
+            transition: background var(--transition-smooth);
+            position: relative;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+        }
+        .reading-panel::-webkit-scrollbar {
+            width: 6px;
+        }
+        .reading-panel::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .reading-panel::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 3px;
+        }
+        .reading-panel::-webkit-scrollbar-thumb:hover {
+            background: var(--accent-light);
+        }
+
+        .reading-content {
+            max-width: 720px;
+            margin: 0 auto;
+            font-family: var(--font-serif);
+            font-size: 1.08em;
+            line-height: 1.85;
+            letter-spacing: 0.01em;
+            color: var(--text);
+            transition: color var(--transition-smooth);
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        .reading-content p {
+            margin-bottom: 1em;
+            text-indent: 0;
+            padding: 4px 0;
+            border-radius: 3px;
+            transition: background 0.12s ease;
+            cursor: default;
+        }
+        .reading-content p:hover {
+            background: rgba(139, 94, 60, 0.03);
+        }
+        .reading-content .chapter-divider {
+            text-align: center;
+            margin: 2em 0 1.5em;
+            font-weight: 700;
+            font-size: 1.25em;
+            color: var(--accent);
+            letter-spacing: 0.04em;
+            font-family: var(--font-sans);
+        }
+        .reading-content .chapter-divider::before {
+            content: '━━ ';
+            letter-spacing: -2px;
+            opacity: 0.5;
+        }
+        .reading-content .chapter-divider::after {
+            content: ' ━━';
+            letter-spacing: -2px;
+            opacity: 0.5;
+        }
+        /* 高亮选中的段落（用于定位） */
+        .reading-content p.highlight-temp {
+            background: var(--highlight-bg) !important;
+            outline: 2px solid var(--highlight-border);
+            outline-offset: 2px;
+            border-radius: 4px;
+            animation: highlightPulse 1.5s ease-out forwards;
+        }
+        @keyframes highlightPulse {
+            0% {
+                background: #ffeaa7;
+                outline-color: #f0c040;
+            }
+            100% {
+                background: var(--highlight-bg);
+                outline-color: var(--highlight-border);
+            }
+        }
+
+        /* 空状态 */
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            text-align: center;
+            color: var(--text-secondary);
+            gap: 16px;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .empty-state .icon {
+            font-size: 4em;
+            opacity: 0.6;
+        }
+        .empty-state h2 {
+            font-weight: 600;
+            font-size: 1.3em;
+            letter-spacing: -0.2px;
+        }
+        .empty-state p {
+            font-size: 0.9em;
+            max-width: 380px;
+            line-height: 1.6;
+        }
+
+        /* ========== 右侧分析面板 ========== */
+        .analysis-panel {
+            width: var(--panel-width);
+            flex-shrink: 0;
+            background: var(--sidebar-bg);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: background var(--transition-smooth), border-color var(--transition-smooth);
+        }
+        .analysis-panel .panel-header {
+            padding: 16px 18px;
+            border-bottom: 1px solid var(--border);
+            font-weight: 600;
+            font-size: 0.95em;
+            letter-spacing: 0.02em;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--accent);
+        }
+        .analysis-panel .panel-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            -webkit-overflow-scrolling: touch;
+        }
+        .analysis-panel .panel-body::-webkit-scrollbar {
+            width: 5px;
+        }
+        .analysis-panel .panel-body::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .analysis-panel .panel-body::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 3px;
+        }
+        .analysis-panel .panel-body .placeholder {
+            text-align: center;
+            color: #c0b8aa;
+            margin-top: 40px;
+            font-size: 0.9em;
+            line-height: 1.7;
+            user-select: none;
+        }
+        .analysis-panel .panel-body .placeholder .big-icon {
+            font-size: 3em;
+            display: block;
+            margin-bottom: 12px;
+        }
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px 16px;
+            box-shadow: var(--card-shadow);
+            transition: all var(--transition-smooth);
+            animation: fadeInCard 0.35s ease-out;
+        }
+        @keyframes fadeInCard {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .card .card-label {
+            font-size: 0.72em;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--accent);
+            font-weight: 700;
+            margin-bottom: 8px;
+            font-family: var(--font-sans);
+        }
+        .card .selected-text {
+            font-family: var(--font-serif);
+            font-style: italic;
+            background: #fef9f0;
+            padding: 10px 14px;
+            border-radius: var(--radius-sm);
+            border-left: 3px solid var(--accent-light);
+            line-height: 1.6;
+            color: var(--text);
+            font-size: 0.95em;
+            word-break: break-word;
+        }
+        .dark-mode .card .selected-text {
+            background: #2a2520;
+        }
+        .card .translation-text {
+            font-family: var(--font-sans);
+            line-height: 1.7;
+            color: var(--text);
+            font-size: 0.93em;
+            word-break: break-word;
+        }
+        .card .analysis-text {
+            font-family: var(--font-sans);
+            line-height: 1.7;
+            color: var(--text);
+            font-size: 0.88em;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .card .loading-dots {
+            display: inline-flex;
+            gap: 4px;
+            align-items: center;
+            color: var(--accent);
+            font-weight: 500;
+        }
+        .card .loading-dots span {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--accent);
+            animation: dotBounce 1.2s infinite ease-in-out;
+        }
+        .card .loading-dots span:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+        .card .loading-dots span:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+        @keyframes dotBounce {
+            0%,
+            80%,
+            100% {
+                transform: scale(0.6);
+                opacity: 0.4;
+            }
+            40% {
+                transform: scale(1.3);
+                opacity: 1;
+            }
+        }
+        .error-card {
+            border-color: #e8a0a0 !important;
+            background: #fff5f5 !important;
+            color: #c0392b !important;
+        }
+        .dark-mode .error-card {
+            background: #2a1a1a !important;
+            border-color: #6b3030 !important;
+            color: #e8a0a0 !important;
+        }
+
+        /* ========== 浮动翻译弹窗 ========== */
+        .floating-popup {
+            position: fixed;
+            z-index: 9999;
+            background: var(--popup-bg);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--popup-shadow);
+            padding: 14px 16px;
+            max-width: 420px;
+            min-width: 200px;
+            font-size: 0.9em;
+            pointer-events: auto;
+            opacity: 0;
+            transform: translateY(6px);
+            transition: opacity 0.22s ease, transform 0.22s ease;
+            font-family: var(--font-sans);
+            line-height: 1.6;
+        }
+        .floating-popup.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .floating-popup .popup-close {
+            position: absolute;
+            top: 6px;
+            right: 10px;
+            cursor: pointer;
+            font-size: 1.1em;
+            color: #999;
+            background: none;
+            border: none;
+            padding: 2px 6px;
+            border-radius: 4px;
+            transition: all 0.15s;
+        }
+        .floating-popup .popup-close:hover {
+            background: #f0f0f0;
+            color: #333;
+        }
+        .dark-mode .floating-popup .popup-close:hover {
+            background: #3a3a3a;
+            color: #ddd;
+        }
+        .floating-popup .popup-original {
+            font-style: italic;
+            color: var(--text-secondary);
+            margin-bottom: 6px;
+            font-size: 0.85em;
+            max-height: 60px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .floating-popup .popup-translation {
+            font-weight: 500;
+            color: var(--text);
+        }
+
+        /* ========== 设置模态框 ========== */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 10000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity var(--transition-smooth);
+        }
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .modal {
+            background: var(--card-bg);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--popup-shadow);
+            padding: 24px 28px;
+            width: 90%;
+            max-width: 560px;
+            max-height: 85vh;
+            overflow-y: auto;
+            transition: background var(--transition-smooth);
+        }
+        .modal h3 {
+            margin-bottom: 18px;
+            font-size: 1.2em;
+            letter-spacing: -0.2px;
+            color: var(--accent);
+        }
+        .modal .form-group {
+            margin-bottom: 14px;
+        }
+        .modal label {
+            display: block;
+            font-weight: 600;
+            font-size: 0.82em;
+            margin-bottom: 4px;
+            color: var(--text-secondary);
+            letter-spacing: 0.03em;
+        }
+        .modal input,
+        .modal select,
+        .modal textarea {
+            width: 100%;
+            padding: 9px 12px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            font-family: var(--font-mono);
+            font-size: 0.85em;
+            background: var(--bg);
+            color: var(--text);
+            transition: all var(--transition-fast);
+            outline: none;
+            resize: vertical;
+        }
+        .modal input:focus,
+        .modal select:focus,
+        .modal textarea:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(139, 94, 60, 0.08);
+        }
+        .modal textarea {
+            min-height: 80px;
+            font-size: 0.8em;
+        }
+        .modal .btn-row {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        .modal .preset-btns {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin-bottom: 10px;
+        }
+        .modal .preset-btns .btn {
+            font-size: 0.75em;
+            padding: 5px 10px;
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: #333;
+            color: #fff;
+            padding: 10px 22px;
+            border-radius: 20px;
+            font-size: 0.88em;
+            z-index: 20000;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.35s ease;
+            font-family: var(--font-sans);
+            letter-spacing: 0.02em;
+            white-space: nowrap;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* 响应式 */
+        @media (max-width: 900px) {
+            .main-container {
+                flex-direction: column;
+            }
+            .reading-panel {
+                width: 100%;
+                flex: 1;
+                padding: 16px 14px 40px 14px;
+            }
+            .analysis-panel {
+                width: 100%;
+                max-height: 38vh;
+                flex-shrink: 0;
+                border-left: none;
+                border-top: 1px solid var(--border);
+            }
+            .reading-content {
+                font-size: 0.95em;
+                max-width: 100%;
+            }
+            .floating-popup {
+                max-width: 85vw;
+                left: 50% !important;
+                transform: translateX(-50%) translateY(6px);
+            }
+            .floating-popup.visible {
+                transform: translateX(-50%) translateY(0);
+            }
+            .topbar .book-title {
+                display: none;
+            }
+            .topbar .logo {
+                font-size: 1.1em;
+            }
+            .btn {
+                padding: 6px 10px;
+                font-size: 0.78em;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ==================== 顶部导航栏 ==================== -->
+    <div class="topbar" id="topbar">
+        <span class="logo">📖 LinguaRead</span>
+        <span class="book-title empty" id="bookTitleDisplay"></span>
+        <span class="spacer"></span>
+        <button class="btn icon-only" id="btnFontSizeDown" title="缩小字体">A<small>-</small></button>
+        <span style="font-size:0.82em;color:var(--text-secondary);min-width:32px;text-align:center;" id="fontSizeLabel">100%</span>
+        <button class="btn icon-only" id="btnFontSizeUp" title="放大字体">A<small>+</small></button>
+        <button class="btn icon-only" id="btnDarkMode" title="切换夜间模式">🌓</button>
+        <span class="spacer"></span>
+        <button class="btn accent" id="btnUpload">📥 上传书籍</button>
+        <button class="btn icon-only" id="btnSettings" title="API 设置">⚙️</button>
+        <input type="file" id="fileInput" accept=".txt,.epub,.pdf,.html,.htm" style="display:none;">
+    </div>
+
+    <!-- ==================== 主布局 ==================== -->
+    <div class="main-container">
+        <!-- 左侧阅读区 -->
+        <div class="reading-panel" id="readingPanel">
+            <div class="empty-state" id="emptyState">
+                <span class="icon">📚</span>
+                <h2>欢迎使用 LinguaRead</h2>
+                <p>上传一本德语或英语书籍（支持 TXT、EPUB、PDF 格式），<br>然后在原文中<strong>划词</strong>即可获得 AI 翻译与语法分析。</p>
+                <button class="btn accent" style="margin-top:8px;" onclick="document.getElementById('btnUpload').click()">
+                    📥 选择文件上传
+                </button>
+            </div>
+            <div class="reading-content" id="readingContent" style="display:none;"></div>
+        </div>
+
+        <!-- 右侧分析面板 -->
+        <div class="analysis-panel" id="analysisPanel">
+            <div class="panel-header">🔍 翻译 & 分析</div>
+            <div class="panel-body" id="panelBody">
+                <div class="placeholder" id="panelPlaceholder">
+                    <span class="big-icon">👆</span>
+                    在左侧原文中<br><strong>选中文字（划词）</strong><br>即可查看 AI 翻译与分析
+                </div>
+                <div id="panelResults" style="display:none; display:flex; flex-direction:column; gap:14px;">
+                    <!-- 动态填充 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 浮动翻译弹窗 ==================== -->
+    <div class="floating-popup" id="floatingPopup">
+        <button class="popup-close" id="popupClose">✕</button>
+        <div class="popup-original" id="popupOriginal"></div>
+        <div class="popup-translation" id="popupTranslation"></div>
+    </div>
+
+    <!-- ==================== 设置模态框 ==================== -->
+    <div class="modal-overlay" id="settingsOverlay">
+        <div class="modal" id="settingsModal">
+            <h3>⚙️ API 设置</h3>
+            <div class="preset-btns">
+                <button class="btn preset-btn" data-preset="openai">🤖 OpenAI</button>
+                <button class="btn preset-btn" data-preset="deepseek">🐋 DeepSeek</button>
+                <button class="btn preset-btn" data-preset="openrouter">🔗 OpenRouter</button>
+                <button class="btn preset-btn" data-preset="siliconflow">☁️ SiliconFlow</button>
+            </div>
+            <div class="form-group">
+                <label>API Endpoint URL</label>
+                <input type="url" id="apiEndpoint" placeholder="https://api.openai.com/v1/chat/completions">
+            </div>
+            <div class="form-group">
+                <label>API Key</label>
+                <input type="password" id="apiKey" placeholder="sk-...">
+            </div>
+            <div class="form-group">
+                <label>模型名称</label>
+                <input type="text" id="apiModel" placeholder="gpt-4o-mini">
+            </div>
+            <div class="form-group">
+                <label>目标翻译语言</label>
+                <input type="text" id="targetLang" value="中文" placeholder="中文">
+            </div>
+            <div class="form-group">
+                <label>翻译 System Prompt（使用 {target_lang} 作为目标语言占位符）</label>
+                <textarea id="translatePrompt" rows="3">你是一位专业的翻译专家。请将用户选中的文字翻译成{target_lang}。要求：翻译准确、流畅、自然。只输出翻译结果，不要添加额外说明。</textarea>
+            </div>
+            <div class="form-group">
+                <label>语法分析 System Prompt</label>
+                <textarea id="analysisPrompt" rows="4">你是一位语言学专家，精通德语和英语。请对用户选中的文字进行语法分析，包括：
+                    1. 词性标注（标注关键实词）
+                    2. 句法结构简要说明
+                    3. 如果是德语：标注名词的性和格、动词变位信息
+                    4. 如果是英语：标注时态、从句类型
+                    5. 固定搭配或习语提示
+                    请用简洁清晰的中文输出分析结果。</textarea>
+            </div>
+            <div class="btn-row">
+                <button class="btn" id="btnSettingsCancel">取消</button>
+                <button class="btn" id="btnSettingsTest">🧪 测试连接</button>
+                <button class="btn accent" id="btnSettingsSave">💾 保存设置</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== Toast ==================== -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        (function() {
+            // ==================== DOM 引用 ====================
+            const $ = (sel) => document.querySelector(sel);
+            const $$ = (sel) => document.querySelectorAll(sel);
+
+            const readingPanel = $('#readingPanel');
+            const readingContent = $('#readingContent');
+            const emptyState = $('#emptyState');
+            const bookTitleDisplay = $('#bookTitleDisplay');
+            const panelBody = $('#panelBody');
+            const panelPlaceholder = $('#panelPlaceholder');
+            const panelResults = $('#panelResults');
+            const floatingPopup = $('#floatingPopup');
+            const popupOriginal = $('#popupOriginal');
+            const popupTranslation = $('#popupTranslation');
+            const popupClose = $('#popupClose');
+            const fileInput = $('#fileInput');
+            const toast = $('#toast');
+            const settingsOverlay = $('#settingsOverlay');
+            const fontSizeLabel = $('#fontSizeLabel');
+
+            // ==================== 状态 ====================
+            let bookParagraphs = []; // 书籍段落数组
+            let bookTitle = '';
+            let currentFontSize = 1.08; // em
+            let isDarkMode = false;
+            let translateAbortController = null;
+            let analysisAbortController = null;
+            let popupTimer = null;
+
+            // ==================== 默认设置 ====================
+            const DEFAULT_SETTINGS = {
+                apiEndpoint: 'https://api.openai.com/v1/chat/completions',
+                apiKey: '',
+                apiModel: 'gpt-4o-mini',
+                targetLang: '中文',
+                translatePrompt: '你是一位专业的翻译专家。请将用户选中的文字翻译成{target_lang}。要求：翻译准确、流畅、自然。只输出翻译结果，不要添加额外说明。',
+                analysisPrompt: `你是一位语言学专家，精通德语和英语。请对用户选中的文字进行语法分析，包括：
+        1. 词性标注（标注关键实词）
+        2. 句法结构简要说明
+        3. 如果是德语：标注名词的性和格、动词变位信息
+        4. 如果是英语：标注时态、从句类型
+        5. 固定搭配或习语提示
+        请用简洁清晰的中文输出分析结果。`
+            };
+
+            // ==================== 持久化存储 ====================
+            function loadSettings() {
+                try {
+                    const raw = localStorage.getItem('linguaRead_settings');
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        return { ...DEFAULT_SETTINGS, ...parsed };
+                    }
+                } catch (e) { /* ignore */ }
+                return { ...DEFAULT_SETTINGS };
+            }
+
+            function saveSettings(settings) {
+                try {
+                    localStorage.setItem('linguaRead_settings', JSON.stringify(settings));
+                } catch (e) {
+                    showToast('⚠️ 无法保存设置（存储空间不足）');
+                }
+            }
+
+            function loadAppState() {
+                try {
+                    const raw = localStorage.getItem('linguaRead_appState');
+                    if (raw) return JSON.parse(raw);
+                } catch (e) { /* ignore */ }
+                return { fontSize: 1.08, darkMode: false };
+            }
+
+            function saveAppState() {
+                try {
+                    localStorage.setItem('linguaRead_appState', JSON.stringify({
+                        fontSize: currentFontSize,
+                        darkMode: isDarkMode,
+                    }));
+                } catch (e) { /* ignore */ }
+            }
+
+            let settings = loadSettings();
+            const appState = loadAppState();
+            currentFontSize = appState.fontSize || 1.08;
+            isDarkMode = appState.darkMode || false;
+
+            // ==================== 应用初始化状态 ====================
+            function applyDarkMode() {
+                if (isDarkMode) {
+                    document.body.classList.add('dark-mode');
+                } else {
+                    document.body.classList.remove('dark-mode');
+                }
+                $('#btnDarkMode').textContent = isDarkMode ? '☀️' : '🌓';
+            }
+
+            function applyFontSize() {
+                readingContent.style.fontSize = currentFontSize + 'em';
+                const pct = Math.round(currentFontSize / 1.08 * 100);
+                fontSizeLabel.textContent = pct + '%';
+            }
+
+            applyDarkMode();
+            applyFontSize();
+
+            // ==================== Toast ====================
+            let toastTimer;
+
+            function showToast(msg, duration = 2200) {
+                clearTimeout(toastTimer);
+                toast.textContent = msg;
+                toast.classList.add('show');
+                toastTimer = setTimeout(() => {
+                    toast.classList.remove('show');
+                }, duration);
+            }
+
+            // ==================== 填充设置到表单 ====================
+            function populateSettingsForm() {
+                $('#apiEndpoint').value = settings.apiEndpoint;
+                $('#apiKey').value = settings.apiKey;
+                $('#apiModel').value = settings.apiModel;
+                $('#targetLang').value = settings.targetLang;
+                $('#translatePrompt').value = settings.translatePrompt;
+                $('#analysisPrompt').value = settings.analysisPrompt;
+            }
+
+            // ==================== 从表单读取设置 ====================
+            function readSettingsFromForm() {
+                settings.apiEndpoint = $('#apiEndpoint').value.trim();
+                settings.apiKey = $('#apiKey').value.trim();
+                settings.apiModel = $('#apiModel').value.trim();
+                settings.targetLang = $('#targetLang').value.trim() || '中文';
+                settings.translatePrompt = $('#translatePrompt').value.trim();
+                settings.analysisPrompt = $('#analysisPrompt').value.trim();
+            }
+
+            // ==================== 预设 ====================
+            const PRESETS = {
+                openai: {
+                    apiEndpoint: 'https://api.openai.com/v1/chat/completions',
+                    apiModel: 'gpt-4o-mini',
+                },
+                deepseek: {
+                    apiEndpoint: 'https://api.deepseek.com/v1/chat/completions',
+                    apiModel: 'deepseek-chat',
+                },
+                openrouter: {
+                    apiEndpoint: 'https://openrouter.ai/api/v1/chat/completions',
+                    apiModel: 'openai/gpt-4o-mini',
+                },
+                siliconflow: {
+                    apiEndpoint: 'https://api.siliconflow.cn/v1/chat/completions',
+                    apiModel: 'Qwen/Qwen2.5-7B-Instruct',
+                },
+            };
+
+            function applyPreset(presetName) {
+                const preset = PRESETS[presetName];
+                if (!preset) return;
+                if (preset.apiEndpoint) $('#apiEndpoint').value = preset.apiEndpoint;
+                if (preset.apiModel) $('#apiModel').value = preset.apiModel;
+                showToast('✅ 已应用预设：' + presetName);
+            }
+
+            // ==================== 模态框 ====================
+            function openSettings() {
+                populateSettingsForm();
+                settingsOverlay.classList.add('active');
+            }
+
+            function closeSettings() {
+                settingsOverlay.classList.remove('active');
+            }
+
+            $('#btnSettings').addEventListener('click', openSettings);
+            $('#btnSettingsCancel').addEventListener('click', closeSettings);
+            settingsOverlay.addEventListener('click', function(e) {
+                if (e.target === settingsOverlay) closeSettings();
+            });
+
+            // 预设按钮
+            $$('.preset-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    applyPreset(this.dataset.preset);
+                });
+            });
+
+            // 保存设置
+            $('#btnSettingsSave').addEventListener('click', function() {
+                readSettingsFromForm();
+                saveSettings(settings);
+                closeSettings();
+                showToast('✅ 设置已保存');
+            });
+
+            // 测试连接
+            $('#btnSettingsTest').addEventListener('click', async function() {
+                readSettingsFromForm();
+                if (!settings.apiKey) {
+                    showToast('⚠️ 请先填写 API Key');
+                    return;
+                }
+                const btn = $('#btnSettingsTest');
+                const origText = btn.textContent;
+                btn.textContent = '⏳ 测试中...';
+                btn.disabled = true;
+                try {
+                    const resp = await callAI(settings, '你好，请回复"连接成功"', '你是一个测试助手。请回复"连接成功"四个字。',
+                        8000);
+                    if (resp.success) {
+                        showToast('✅ 连接成功！回复：' + resp.content.substring(0, 40));
+                    } else {
+                        showToast('❌ 连接失败：' + resp.error);
+                    }
+                } catch (e) {
+                    showToast('❌ 请求异常：' + e.message);
+                } finally {
+                    btn.textContent = origText;
+                    btn.disabled = false;
+                }
+            });
+
+            // 键盘快捷键关闭设置
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && settingsOverlay.classList.contains('active')) {
+                    closeSettings();
+                }
+            });
+
+            // ==================== 文件上传 ====================
+            $('#btnUpload').addEventListener('click', function() {
+                fileInput.click();
+            });
+            fileInput.addEventListener('change', handleFileUpload);
+
+            // 拖拽上传
+            document.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            });
+            document.addEventListener('drop', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                const files = e.dataTransfer.files;
+                if (files.length > 0) {
+                    handleFile(files[0]);
+                }
+            });
+
+            async function handleFileUpload(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                await handleFile(file);
+                fileInput.value = '';
+            }
+
+            async function handleFile(file) {
+                const ext = file.name.split('.').pop().toLowerCase();
+                const validExts = ['txt', 'epub', 'pdf', 'html', 'htm'];
+                if (!validExts.includes(ext)) {
+                    showToast('⚠️ 不支持的文件格式，请上传 TXT、EPUB、PDF 或 HTML 文件');
+                    return;
+                }
+
+                showToast('📖 正在解析书籍...');
+                bookTitle = file.name.replace(/\.[^.]+$/, '');
+
+                try {
+                    let paragraphs = [];
+                    if (ext === 'txt' || ext === 'html' || ext === 'htm') {
+                        const text = await readFileAsText(file);
+                        paragraphs = parseTextToParagraphs(text, ext);
+                    } else if (ext === 'epub') {
+                        paragraphs = await parseEpub(file);
+                    } else if (ext === 'pdf') {
+                        paragraphs = await parsePdf(file);
+                    }
+
+                    if (paragraphs.length === 0) {
+                        showToast('⚠️ 未能从文件中提取到文本内容');
+                        return;
+                    }
+
+                    bookParagraphs = paragraphs;
+                    renderBook();
+                    showToast('✅ 加载成功！共 ' + paragraphs.length + ' 个段落');
+                } catch (err) {
+                    console.error('文件解析错误:', err);
+                    showToast('❌ 解析失败：' + err.message);
+                }
+            }
+
+            function readFileAsText(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = () => reject(new Error('文件读取失败'));
+                    reader.readAsText(file, 'UTF-8');
+                });
+            }
+
+            function readFileAsArrayBuffer(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = () => reject(new Error('文件读取失败'));
+                    reader.readAsArrayBuffer(file);
+                });
+            }
+
+            function parseTextToParagraphs(text, ext) {
+                if (ext === 'html' || ext === 'htm') {
+                    // 从HTML中提取文本
+                    const doc = new DOMParser().parseFromString(text, 'text/html');
+                    const body = doc.body;
+                    // 移除script和style
+                    body.querySelectorAll('script, style, noscript').forEach(el => el.remove());
+                    const rawText = body.textContent || '';
+                    return splitIntoParagraphs(rawText);
+                }
+                return splitIntoParagraphs(text);
+            }
+
+            function splitIntoParagraphs(text) {
+                // 统一换行
+                let normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+                // 按空行分割
+                let blocks = normalized.split(/\n\s*\n/);
+                let paragraphs = [];
+                for (let block of blocks) {
+                    let trimmed = block.trim();
+                    if (!trimmed) continue;
+                    // 如果block内有换行但不是空行，合并为一段
+                    let lines = trimmed.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+                    if (lines.length === 0) continue;
+                    paragraphs.push(lines.join(' '));
+                }
+                // 过滤太短的段落（可能是噪音）
+                paragraphs = paragraphs.filter(p => p.length > 1);
+                return paragraphs;
+            }
+
+            // ==================== EPUB 解析 ====================
+            async function parseEpub(file) {
+                const arrayBuffer = await readFileAsArrayBuffer(file);
+                const zip = await JSZip.loadAsync(arrayBuffer);
+
+                // 1. 读取 container.xml
+                const containerFile = zip.file('META-INF/container.xml');
+                if (!containerFile) throw new Error('无效的 EPUB：缺少 container.xml');
+                const containerXml = await containerFile.async('text');
+                const containerDoc = new DOMParser().parseFromString(containerXml, 'text/xml');
+                const rootfileEl = containerDoc.querySelector('rootfile');
+                if (!rootfileEl) throw new Error('无效的 EPUB：container.xml 中无 rootfile');
+                const opfPath = rootfileEl.getAttribute('full-path');
+                if (!opfPath) throw new Error('无效的 EPUB：无法确定 content.opf 路径');
+
+                // 2. 读取 content.opf
+                const opfFile = zip.file(opfPath);
+                if (!opfFile) throw new Error('无效的 EPUB：找不到 ' + opfPath);
+                const opfXml = await opfFile.async('text');
+                const opfDoc = new DOMParser().parseFromString(opfXml, 'text/xml');
+                // 处理可能的命名空间
+                const nsResolver = function(prefix) {
+                    const ns = {
+                        'opf': 'http://www.idpf.org/2007/opf',
+                        'dc': 'http://purl.org/dc/elements/1.1/',
+                    };
+                    return ns[prefix] || null;
+                };
+
+                // 获取manifest
+                const manifestItems = opfDoc.querySelectorAll('manifest > item, opf|manifest > opf|item');
+                const manifestMap = {};
+                manifestItems.forEach(item => {
+                    const id = item.getAttribute('id');
+                    const href = item.getAttribute('href');
+                    if (id && href) manifestMap[id] = href;
+                });
+
+                // 获取spine顺序
+                const spineItems = opfDoc.querySelectorAll('spine > itemref, opf|spine > opf|itemref');
+                const spineOrder = [];
+                spineItems.forEach(item => {
+                    const idref = item.getAttribute('idref');
+                    if (idref && manifestMap[idref]) {
+                        spineOrder.push(manifestMap[idref]);
+                    }
+                });
+
+                if (spineOrder.length === 0) {
+                    // 回退：使用manifest中所有html/xhtml文件
+                    for (const [id, href] of Object.entries(manifestMap)) {
+                        if (/\.(x?html|htm)$/i.test(href)) {
+                            spineOrder.push(href);
+                        }
+                    }
+                }
+
+                // 3. 解析opf所在目录，用于解析相对路径
+                const opfDir = opfPath.substring(0, opfPath.lastIndexOf('/') + 1);
+
+                function resolveHref(href) {
+                    if (href.startsWith('/') || !opfDir) return href;
+                    // 处理相对路径
+                    const parts = opfDir.split('/').filter(p => p.length > 0);
+                    const hrefParts = href.split('/');
+                    for (const part of hrefParts) {
+                        if (part === '..') {
+                            parts.pop();
+                        } else if (part !== '.') {
+                            parts.push(part);
+                        }
+                    }
+                    return parts.join('/');
+                }
+
+                // 4. 按spine顺序读取内容
+                let allParagraphs = [];
+                for (const href of spineOrder) {
+                    const resolvedPath = resolveHref(href);
+                    const contentFile = zip.file(resolvedPath);
+                    if (!contentFile) {
+                        // 尝试不解析路径
+                        const altFile = zip.file(href);
+                        if (!altFile) continue;
+                        const htmlText = await altFile.async('text');
+                        const paras = extractParagraphsFromHtml(htmlText);
+                        if (paras.length > 0) {
+                            allParagraphs.push({ type: 'chapter', text: '章节 ' + (allParagraphs.filter(p => p
+                                    .type === 'chapter').length + 1) });
+                            allParagraphs.push(...paras.map(p => ({ type: 'paragraph', text: p })));
+                        }
+                    } else {
+                        const htmlText = await contentFile.async('text');
+                        const paras = extractParagraphsFromHtml(htmlText);
+                        if (paras.length > 0) {
+                            allParagraphs.push({ type: 'chapter', text: '章节 ' + (allParagraphs.filter(p => p.type ===
+                                    'chapter').length + 1) });
+                            allParagraphs.push(...paras.map(p => ({ type: 'paragraph', text: p })));
+                        }
+                    }
+                }
+
+                // 转换回简单数组用于渲染
+                return allParagraphs;
+            }
+
+            function extractParagraphsFromHtml(htmlText) {
+                const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+                doc.querySelectorAll('script, style, noscript, nav').forEach(el => el.remove());
+                const body = doc.body;
+                if (!body) return [];
+                const rawText = body.textContent || '';
+                return splitIntoParagraphs(rawText);
+            }
+
+            // ==================== PDF 解析 ==================== 
+            async function parsePdf(file) {
+                const arrayBuffer = await readFileAsArrayBuffer(file);
+                // 设置worker
+                if (typeof pdfjsLib !== 'undefined') {
+                    pdfjsLib.GlobalWorkerOptions.workerSrc =
+                        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                } else {
+                    throw new Error('PDF.js 库未加载');
+                }
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                let allParagraphs = [];
+                const totalPages = pdf.numPages;
+                for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+                    const page = await pdf.getPage(pageNum);
+                    const textContent = await page.getTextContent();
+                    let pageText = '';
+                    let lastY = null;
+                    // 按位置重建文本（保留行结构）
+                    const items = textContent.items;
+                    for (let i = 0; i < items.length; i++) {
+                        const item = items[i];
+                        const y = Math.round(item.transform[5]);
+                        if (lastY !== null && Math.abs(y - lastY) > 3) {
+                            pageText += '\n';
+                        } else if (lastY !== null && i > 0 && items[i - 1].str &&
+                            !items[i - 1].str.endsWith(' ') && item.str && !item.str.startsWith(' ')) {
+                            pageText += ' ';
+                        }
+                        pageText += item.str;
+                        lastY = y;
+                    }
+                    const paras = splitIntoParagraphs(pageText);
+                    if (paras.length > 0) {
+                        allParagraphs.push({ type: 'chapter', text: '第 ' + pageNum + ' 页' });
+                        allParagraphs.push(...paras.map(p => ({ type: 'paragraph', text: p })));
+                    }
+                }
+                return allParagraphs;
+            }
+
+            // ==================== 渲染书籍 ====================
+            function renderBook() {
+                emptyState.style.display = 'none';
+                readingContent.style.display = 'block';
+                readingContent.innerHTML = '';
+                bookTitleDisplay.textContent = bookTitle || '未命名书籍';
+                bookTitleDisplay.classList.remove('empty');
+
+                for (const item of bookParagraphs) {
+                    if (item.type === 'chapter') {
+                        const div = document.createElement('div');
+                        div.className = 'chapter-divider';
+                        div.textContent = item.text;
+                        readingContent.appendChild(div);
+                    } else {
+                        const p = document.createElement('p');
+                        p.textContent = item.text;
+                        p.dataset.paragraphIndex = bookParagraphs.indexOf(item);
+                        readingContent.appendChild(p);
+                    }
+                }
+
+                // 滚动到顶部
+                readingPanel.scrollTop = 0;
+                // 清空分析面板
+                clearAnalysisPanel();
+            }
+
+            function clearAnalysisPanel() {
+                panelPlaceholder.style.display = 'block';
+                panelResults.style.display = 'none';
+                panelResults.innerHTML = '';
+                hideFloatingPopup();
+            }
+
+            // ==================== 划词检测 ====================
+            readingPanel.addEventListener('mouseup', function(e) {
+                // 延迟一下确保selection已更新
+                setTimeout(() => {
+                    handleSelection(e);
+                }, 30);
+            });
+
+            // 也支持键盘选择（Shift+方向键等）
+            readingPanel.addEventListener('keyup', function(e) {
+                if (e.shiftKey) {
+                    setTimeout(() => {
+                        handleSelection(null);
+                    }, 30);
+                }
+            });
+
+            function handleSelection(mouseEvent) {
+                const selection = window.getSelection();
+                if (!selection || selection.isCollapsed || !selection.toString().trim()) {
+                    // 没有选中文字，不处理
+                    return;
+                }
+
+                const selectedText = selection.toString().trim();
+                if (selectedText.length < 2) return; // 至少2个字符
+
+                // 检查选区是否在阅读区域内
+                if (!selection.anchorNode || !readingContent.contains(selection.anchorNode)) {
+                    return;
+                }
+
+                // 获取选区位置用于浮动弹窗
+                let popupX = null;
+                let popupY = null;
+                if (mouseEvent) {
+                    popupX = mouseEvent.clientX;
+                    popupY = mouseEvent.clientY;
+                } else {
+                    const range = selection.getRangeAt(0);
+                    const rect = range.getBoundingClientRect();
+                    popupX = rect.left + rect.width / 2;
+                    popupY = rect.top - 10;
+                }
+
+                // 触发翻译和分析
+                triggerTranslation(selectedText, popupX, popupY);
+            }
+
+            async function triggerTranslation(text, popupX, popupY) {
+                // 显示浮动弹窗（加载状态）
+                showFloatingPopup(text, '⏳ 翻译中...', popupX, popupY);
+                // 更新右侧面板
+                showPanelLoading(text);
+                // 滚动右侧面板到顶部
+                panelBody.scrollTop = 0;
+
+                // 取消之前的请求
+                if (translateAbortController) translateAbortController.abort();
+                if (analysisAbortController) analysisAbortController.abort();
+                translateAbortController = new AbortController();
+                analysisAbortController = new AbortController();
+
+                // 并发请求翻译和分析
+                const translatePromise = callAI(
+                    settings,
+                    text,
+                    settings.translatePrompt.replace('{target_lang}', settings.targetLang),
+                    15000,
+                    translateAbortController.signal
+                );
+                const analysisPromise = callAI(
+                    settings,
+                    text,
+                    settings.analysisPrompt,
+                    20000,
+                    analysisAbortController.signal
+                );
+
+                // 翻译结果先到先显示
+                translatePromise.then(result => {
+                    if (result.success) {
+                        updateFloatingTranslation(result.content);
+                        updatePanelTranslation(result.content);
+                    } else {
+                        if (result.error !== 'AbortError' && !result.aborted) {
+                            updateFloatingTranslation('❌ ' + result.error);
+                            updatePanelTranslationError(result.error);
+                        }
+                    }
+                }).catch(err => {
+                    if (err.name !== 'AbortError') {
+                        updateFloatingTranslation('❌ ' + err.message);
+                    }
+                });
+
+                // 分析结果
+                analysisPromise.then(result => {
+                    if (result.success) {
+                        updatePanelAnalysis(result.content);
+                    } else {
+                        if (result.error !== 'AbortError' && !result.aborted) {
+                            updatePanelAnalysisError(result.error);
+                        }
+                    }
+                }).catch(err => {
+                    if (err.name !== 'AbortError') {
+                        updatePanelAnalysisError(err.message);
+                    }
+                });
+            }
+
+            // ==================== AI 调用 ====================
+            async function callAI(settings, userText, systemPrompt, timeout = 15000, signal = null) {
+                if (!settings.apiKey) {
+                    return { success: false, error: '请先在设置中配置 API Key' };
+                }
+                if (!settings.apiEndpoint) {
+                    return { success: false, error: '请配置 API Endpoint' };
+                }
+
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+                // 合并外部signal
+                if (signal) {
+                    signal.addEventListener('abort', () => controller.abort());
+                }
+
+                try {
+                    const resp = await fetch(settings.apiEndpoint, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': 'Bearer ' + settings.apiKey,
+                        },
+                        body: JSON.stringify({
+                            model: settings.apiModel,
+                            messages: [
+                                { role: 'system', content: systemPrompt },
+                                { role: 'user', content: userText },
+                            ],
+                            temperature: 0.3,
+                            max_tokens: 2048,
+                            stream: false,
+                        }),
+                        signal: controller.signal,
+                    });
+
+                    clearTimeout(timeoutId);
+
+                    if (!resp.ok) {
+                        const errorBody = await resp.text().catch(() => '');
+                        let errorMsg = `HTTP ${resp.status}`;
+                        try {
+                            const errJson = JSON.parse(errorBody);
+                            if (errJson.error && errJson.error.message) {
+                                errorMsg = errJson.error.message;
+                            }
+                        } catch (e) {
+                            if (errorBody.length < 200) errorMsg += ': ' + errorBody;
+                        }
+                        return { success: false, error: errorMsg };
+                    }
+
+                    const data = await resp.json();
+                    const content = data.choices?.[0]?.message?.content || '';
+                    return { success: true, content: content.trim() };
+                } catch (err) {
+                    clearTimeout(timeoutId);
+                    if (err.name === 'AbortError') {
+                        return { success: false, error: 'AbortError', aborted: true };
+                    }
+                    return { success: false, error: err.message || '网络请求失败' };
+                }
+            }
+
+            // ==================== 浮动弹窗 ====================
+            function showFloatingPopup(originalText, translationText, x, y) {
+                popupOriginal.textContent = '“' + (originalText.length > 80 ? originalText.substring(0, 80) +
+                    '...' : originalText) + '”';
+                popupTranslation.textContent = translationText;
+                floatingPopup.classList.add('visible');
+
+                // 定位
+                if (x !== null && y !== null) {
+                    let left = x;
+                    let top = y - floatingPopup.offsetHeight - 15;
+                    // 边界检查
+                    if (top < 60) top = y + 20;
+                    if (left + floatingPopup.offsetWidth / 2 > window.innerWidth - 10) {
+                        left = window.innerWidth - floatingPopup.offsetWidth - 16;
+                    }
+                    if (left - floatingPopup.offsetWidth / 2 < 10) {
+                        left = 16;
+                    } else {
+                        left = left - floatingPopup.offsetWidth / 2;
+                    }
+                    floatingPopup.style.left = left + 'px';
+                    floatingPopup.style.top = top + 'px';
+                }
+
+                // 自动隐藏计时器
+                clearTimeout(popupTimer);
+                popupTimer = setTimeout(() => {
+                    hideFloatingPopup();
+                }, 8000);
+            }
+
+            function updateFloatingTranslation(translationText) {
+                popupTranslation.textContent = translationText;
+                // 重置计时器
+                clearTimeout(popupTimer);
+                popupTimer = setTimeout(() => {
+                    hideFloatingPopup();
+                }, 10000);
+            }
+
+            function hideFloatingPopup() {
+                floatingPopup.classList.remove('visible');
+                clearTimeout(popupTimer);
+            }
+
+            popupClose.addEventListener('click', function(e) {
+                e.stopPropagation();
+                hideFloatingPopup();
+            });
+
+            // 点击弹窗外部关闭
+            document.addEventListener('click', function(e) {
+                if (!floatingPopup.contains(e.target) && e.target !== readingPanel && !readingPanel.contains(e
+                        .target)) {
+                    // 用户点击了阅读区外部，延迟关闭弹窗
+                    setTimeout(() => {
+                        if (!floatingPopup.matches(':hover')) {
+                            hideFloatingPopup();
+                        }
+                    }, 300);
+                }
+            });
+
+            // 弹窗悬停时保持显示
+            floatingPopup.addEventListener('mouseenter', function() {
+                clearTimeout(popupTimer);
+            });
+            floatingPopup.addEventListener('mouseleave', function() {
+                popupTimer = setTimeout(() => {
+                    hideFloatingPopup();
+                }, 3000);
+            });
+
+            // ==================== 右侧面板更新 ====================
+            function showPanelLoading(text) {
+                panelPlaceholder.style.display = 'none';
+                panelResults.style.display = 'flex';
+                panelResults.innerHTML = `
+                <div class="card">
+                  <div class="card-label">📝 选中原文</div>
+                  <div class="selected-text">${escapeHtml(text)}</div>
+                </div>
+                <div class="card">
+                  <div class="card-label">🌐 翻译 <span class="loading-dots"><span></span><span></span><span></span></span></div>
+                  <div class="translation-text" style="color:#999;">正在翻译...</div>
+                </div>
+                <div class="card">
+                  <div class="card-label">📊 语法分析 <span class="loading-dots"><span></span><span></span><span></span></span></div>
+                  <div class="analysis-text" style="color:#999;">正在分析...</div>
+                </div>
+              `;
+            }
+
+            function updatePanelTranslation(translation) {
+                const cards = panelResults.querySelectorAll('.card');
+                if (cards.length >= 2) {
+                    const transCard = cards[1];
+                    const labelEl = transCard.querySelector('.card-label');
+                    const textEl = transCard.querySelector('.translation-text');
+                    if (labelEl) labelEl.innerHTML = '🌐 翻译';
+                    if (textEl) {
+                        textEl.textContent = translation;
+                        textEl.style.color = '';
+                    }
+                }
+            }
+
+            function updatePanelTranslationError(error) {
+                const cards = panelResults.querySelectorAll('.card');
+                if (cards.length >= 2) {
+                    const transCard = cards[1];
+                    const labelEl = transCard.querySelector('.card-label');
+                    const textEl = transCard.querySelector('.translation-text');
+                    if (labelEl) labelEl.innerHTML = '🌐 翻译 ❌';
+                    if (textEl) {
+                        textEl.textContent = '翻译失败：' + error;
+                        textEl.style.color = '#c0392b';
+                    }
+                    transCard.classList.add('error-card');
+                }
+            }
+
+            function updatePanelAnalysis(analysis) {
+                const cards = panelResults.querySelectorAll('.card');
+                if (cards.length >= 3) {
+                    const analysisCard = cards[2];
+                    const labelEl = analysisCard.querySelector('.card-label');
+                    const textEl = analysisCard.querySelector('.analysis-text');
+                    if (labelEl) labelEl.innerHTML = '📊 语法分析';
+                    if (textEl) {
+                        textEl.textContent = analysis;
+                        textEl.style.color = '';
+                    }
+                }
+            }
+
+            function updatePanelAnalysisError(error) {
+                const cards = panelResults.querySelectorAll('.card');
+                if (cards.length >= 3) {
+                    const analysisCard = cards[2];
+                    const labelEl = analysisCard.querySelector('.card-label');
+                    const textEl = analysisCard.querySelector('.analysis-text');
+                    if (labelEl) labelEl.innerHTML = '📊 语法分析 ❌';
+                    if (textEl) {
+                        textEl.textContent = '分析失败：' + error;
+                        textEl.style.color = '#c0392b';
+                    }
+                    analysisCard.classList.add('error-card');
+                }
+            }
+
+            function escapeHtml(str) {
+                const div = document.createElement('div');
+                div.textContent = str;
+                return div.innerHTML;
+            }
+
+            // ==================== 字体大小调整 ====================
+            $('#btnFontSizeUp').addEventListener('click', function() {
+                if (currentFontSize < 2.2) {
+                    currentFontSize += 0.06;
+                    applyFontSize();
+                    saveAppState();
+                }
+            });
+            $('#btnFontSizeDown').addEventListener('click', function() {
+                if (currentFontSize > 0.7) {
+                    currentFontSize -= 0.06;
+                    applyFontSize();
+                    saveAppState();
+                }
+            });
+
+            // 键盘快捷键 Ctrl+滚轮 调整字体
+            readingPanel.addEventListener('wheel', function(e) {
+                if (e.ctrlKey || e.metaKey) {
+                    e.preventDefault();
+                    if (e.deltaY < 0 && currentFontSize < 2.2) {
+                        currentFontSize += 0.04;
+                    } else if (e.deltaY > 0 && currentFontSize > 0.7) {
+                        currentFontSize -= 0.04;
+                    }
+                    applyFontSize();
+                    saveAppState();
+                }
+            }, { passive: false });
+
+            // ==================== 夜间模式 ====================
+            $('#btnDarkMode').addEventListener('click', function() {
+                isDarkMode = !isDarkMode;
+                applyDarkMode();
+                saveAppState();
+            });
+
+            // ==================== 键盘快捷键 ====================
+            document.addEventListener('keydown', function(e) {
+                // Ctrl+Shift+F 聚焦到上传
+                if (e.ctrlKey && e.shiftKey && e.key === 'O') {
+                    e.preventDefault();
+                    fileInput.click();
+                }
+                // Ctrl+, 打开设置
+                if (e.ctrlKey && e.key === ',') {
+                    e.preventDefault();
+                    openSettings();
+                }
+            });
+
+            // ==================== 初始化设置表单 ====================
+            populateSettingsForm();
+
+            // ==================== 欢迎提示 ====================
+            console.log('%c📚 LinguaRead - 德语/英语 AI 阅读器 %c已就绪',
+                'font-size:1.2em;font-weight:bold;color:#8b5e3c;',
+                'color:#666;');
+            console.log('%c支持格式：TXT | EPUB | PDF | HTML', 'color:#888;font-size:0.9em;');
+            console.log('%c使用说明：上传书籍 → 在左侧原文划词 → 右侧查看AI翻译分析', 'color:#888;font-size:0.9em;');
+            console.log('%c设置API：点击右上角⚙️或按 Ctrl+, 打开设置', 'color:#888;font-size:0.9em;');
+            if (!settings.apiKey) {
+                console.log('%c⚠️ 请先配置API Key（点击⚙️设置按钮）', 'color:#e67e22;font-weight:bold;');
+            }
+
+        })();
+    </script>
+</body>
+</html>
